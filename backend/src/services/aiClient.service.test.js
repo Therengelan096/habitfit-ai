@@ -80,6 +80,48 @@ test("informa el error cuando Gemini responde con HTTP 429", async () => {
   );
 });
 
+test("conserva el código HTTP si Gemini responde con HTML", async () => {
+  global.fetch = async () => ({
+    ok: false,
+    status: 503,
+    statusText: "Service Unavailable",
+    json: async () => {
+      throw new SyntaxError("Unexpected token '<'");
+    },
+  });
+
+  await assert.rejects(
+    generarContenido("Prueba"),
+    /Gemini respondió con HTTP 503: Service Unavailable/,
+  );
+});
+
+test("informa cuando la solicitud a Gemini excede el timeout", async () => {
+  global.fetch = async (_url, { signal }) =>
+    new Promise((_resolve, reject) => {
+      const fallbackTimer = setTimeout(
+        () => reject(new Error("El mock no recibió la señal de timeout.")),
+        1000,
+      );
+      const rejectOnAbort = () => {
+        clearTimeout(fallbackTimer);
+        reject(signal.reason);
+      };
+
+      if (signal.aborted) {
+        rejectOnAbort();
+        return;
+      }
+
+      signal.addEventListener("abort", rejectOnAbort, { once: true });
+    });
+
+  await assert.rejects(
+    generarContenido("Prueba", { timeoutMs: 10 }),
+    /Gemini no respondió dentro de 10 ms/,
+  );
+});
+
 test("falla explícitamente si falta la API key", async () => {
   delete process.env.GEMINI_API_KEY;
   global.fetch = async () => {

@@ -52,17 +52,29 @@ const generarContenido = async (
     throw new Error(`No se pudo conectar con Gemini: ${error.message}`);
   }
 
+  if (!response.ok) {
+    let message = response.statusText || "Sin detalle";
+
+    try {
+      const errorData = await response.json();
+      message = errorData?.error?.message || message;
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw new Error(
+          `Gemini respondió con HTTP ${response.status}, pero no se pudo leer el detalle: ${error.message}`,
+        );
+      }
+    }
+
+    throw new Error(`Gemini respondió con HTTP ${response.status}: ${message}`);
+  }
+
   let data;
 
   try {
     data = await response.json();
   } catch {
     throw new Error("Gemini devolvió una respuesta que no es JSON válido.");
-  }
-
-  if (!response.ok) {
-    const message = data?.error?.message || response.statusText;
-    throw new Error(`Gemini respondió con HTTP ${response.status}: ${message}`);
   }
 
   const text = (data.candidates?.[0]?.content?.parts || [])

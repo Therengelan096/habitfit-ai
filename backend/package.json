@@ -8,6 +8,7 @@
     "migrate": "node src/db/runMigrations.js",
     "seed": "node src/db/runSeeders.js",
     "db:setup": "npm run migrate && npm run seed",
+    "demo:ai-trainer": "node scripts/demo-ai-trainer.js",
     "test": "node --test",
     "test:watch": "node --test --watch"
   },

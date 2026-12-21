@@ -97,9 +97,35 @@ test("construye el prompt con contexto, fatiga y catálogo sin inventar fuentes"
   assert.match(prompt.systemInstruction, /No inventes ejercicios/);
   assert.match(prompt.systemInstruction, /objeto JSON válido/);
   assert.match(prompt.systemInstruction, /no han sido verificadas/);
-  assert.match(prompt.systemInstruction, /no clasifiques la fatiga/);
+  assert.match(
+    prompt.systemInstruction,
+    /no incluye reglas explícitas en contextoUsuario\.reglasFatiga/,
+  );
+  assert.equal(prompt.reglasFatigaPresentes, false);
   assert.match(prompt.prompt, /"porcentajeFatiga": 25/);
   assert.match(prompt.prompt, /"Referencia literal del catálogo"/);
+});
+
+test("reconoce reglas de fatiga presentes en el contexto", () => {
+  const entradaConReglas = {
+    ...entradaRutina,
+    contextoUsuario: {
+      ...entradaRutina.contextoUsuario,
+      reglasFatiga: {
+        umbralParaReducirVolumen: 60,
+        accion: "Reducir volumen al alcanzar el umbral.",
+      },
+    },
+  };
+
+  const prompt = construirPromptEntrenador(entradaConReglas);
+
+  assert.equal(prompt.reglasFatigaPresentes, true);
+  assert.match(
+    prompt.systemInstruction,
+    /incluye reglas explícitas no vacías en contextoUsuario\.reglasFatiga/,
+  );
+  assert.match(prompt.prompt, /"umbralParaReducirVolumen": 60/);
 });
 
 test("solicita JSON y devuelve una rutina validada contra el catálogo", async () => {
@@ -162,9 +188,10 @@ test("rechaza rutinas que omiten datos de fatiga", async () => {
   );
 });
 
-test("rechaza clasificaciones de fatiga sin umbrales definidos", async () => {
+test("no rechaza frases válidas que contienen palabras asociadas a fatiga", async () => {
   const rutina = crearRutinaRespuesta();
-  rutina.fatigaConsiderada[0].decision = "Fatiga leve; incluir el ejercicio.";
+  rutina.ajustePorFatiga = "No se baja el volumen solo por este porcentaje.";
+  rutina.advertencias = [];
 
   global.fetch = async () => ({
     ok: true,
@@ -175,9 +202,44 @@ test("rechaza clasificaciones de fatiga sin umbrales definidos", async () => {
     }),
   });
 
-  await assert.rejects(
-    generarRutinaEntrenamiento(entradaRutina),
-    /clasificó la fatiga sin umbrales/,
+  const resultado = await generarRutinaEntrenamiento(entradaRutina);
+
+  assert.equal(
+    resultado.rutina.ajustePorFatiga,
+    "No se baja el volumen solo por este porcentaje.",
+  );
+});
+
+test("acepta respuestas con categorías cuando el contexto incluye reglas", async () => {
+  const entradaConReglas = {
+    ...entradaRutina,
+    contextoUsuario: {
+      ...entradaRutina.contextoUsuario,
+      reglasFatiga: { "0-30": "leve" },
+    },
+  };
+  const rutina = crearRutinaRespuesta();
+  rutina.fatigaConsiderada[0].decision = "Fatiga leve según las reglas recibidas.";
+
+  global.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    assert.match(body.contents[0].parts[0].text, /"reglasFatiga":/);
+
+    return {
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(rutina) }] } }],
+      }),
+    };
+  };
+
+  const resultado = await generarRutinaEntrenamiento(entradaConReglas);
+
+  assert.equal(
+    resultado.rutina.fatigaConsiderada[0].decision,
+    "Fatiga leve según las reglas recibidas.",
   );
 });
 

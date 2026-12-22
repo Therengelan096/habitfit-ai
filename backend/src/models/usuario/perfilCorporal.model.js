@@ -24,6 +24,11 @@ module.exports = (sequelize, DataTypes) => {
     tipoSomatico: {
       type: DataTypes.ENUM('ectomorfo', 'mesomorfo', 'endomorfo'),
       allowNull: false
+    },
+    nivelFisico: {
+      type: DataTypes.ENUM('Principiante', 'Intermedio', 'Avanzado'),
+      allowNull: false,
+      defaultValue: 'Principiante'
     }
   }, {
     timestamps: true,

@@ -5,7 +5,11 @@ const DEFAULT_TIMEOUT_MS = 2800;
 
 const generarContenido = async (
   prompt,
-  { timeoutMs = DEFAULT_TIMEOUT_MS } = {},
+  {
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    systemInstruction,
+    responseMimeType,
+  } = {},
 ) => {
   if (typeof prompt !== "string" || prompt.trim().length === 0) {
     throw new Error("El prompt debe ser un texto no vacío.");
@@ -35,12 +39,18 @@ const generarContenido = async (
         "x-goog-api-key": apiKey,
       },
       body: JSON.stringify({
+        ...(systemInstruction
+          ? { systemInstruction: { parts: [{ text: systemInstruction }] } }
+          : {}),
         contents: [
           {
             role: "user",
             parts: [{ text: prompt }],
           },
         ],
+        ...(responseMimeType
+          ? { generationConfig: { responseMimeType } }
+          : {}),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });
